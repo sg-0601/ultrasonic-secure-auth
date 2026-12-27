@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>protocol tests</title></head><body style="font-family:monospace;background:#111;color:#eee">
+<pre id="out"></pre>
+<script src="protocol.js"></script>
+<script>
+const out=[];let fail=0;
+const t=(n,ok)=>{out.push((ok?'PASS ':'FAIL ')+n);if(!ok)fail++;};
+t('sha256(abc)',UC.toHex(UC.sha256(UC.utf8('abc')))==='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+t('sha256(empty)',UC.toHex(UC.sha256(new Uint8Array(0)))==='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+t('hmac RFC4231 #2',UC.toHex(UC.hmacSha256(UC.utf8('Jefe'),UC.utf8('what do ya want for nothing?')))==='5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843');
+t('crc16 ccitt-false',UC.crc16(UC.utf8('123456789'))===0x29B1);
+const payload=new Uint8Array(32).map((_,i)=>i*7);
+const pkt=UC.buildPacket(3,0xA1B2C3D4,payload);const bits=UC.bytesToBits(pkt.bytes);
+t('nBits',bits.length===pkt.nBits);
+let ok=0;for(let n=0;n<200;n++){const c=UC.channel(bits,{distance:0.5,noise:10});const d=UC.decodeBits(c.rxBits);if(d.ok&&UC.toHex(d.payload)===UC.toHex(payload)&&d.devId===0xA1B2C3D4)ok++;}
+t('200 clean round-trips',ok===200);
+const po=pkt.fields.find(f=>f.key==='payload').bitOff;
+const d2=UC.decodeBits(UC.channel(bits,{distance:0.5,noise:10,flips:[po+37,po+41,po+42]}).rxBits);
+t('flips caught by CRC',!d2.ok&&d2.stage==='crc');
+let bad=0;for(let n=0;n<100;n++){if(!UC.decodeBits(UC.channel(bits,{distance:3,noise:80}).rxBits).ok)bad++;}
+out.push('failures at 3 m / 80% noise: '+bad+'/100');
+out.push(fail?'SOME TESTS FAILED':'ALL TESTS PASSED');
+document.getElementById('out').textContent=out.join('\n');document.title=fail?'FAIL':'PASS';
+</script></body></html>

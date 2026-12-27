@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultrasonic Secure Authentication & Access Control – Layer Simulation</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="title">
+    <h1>Ultrasonic Secure Authentication &amp; Access Control System</h1>
+    <p>40 kHz ultrasonic link · OOK modulation · custom 5-layer protocol · HMAC-SHA256 challenge–response · interactive layer-by-layer simulation</p>
+  </div>
+  <div class="legend" id="legend"></div>
+</header>
+
+<main>
+  <!-- ============ STAGE: token | center | lock ============ -->
+  <section class="stage" id="stage">
+    <div id="devTok"></div>
+
+    <div class="center">
+      <div class="panel env">
+        <h3>⚙ Scenario &amp; environment</h3>
+        <div class="scen-desc" id="scenDesc"></div>
+        <div class="sliders">
+          <label>Distance <b id="distVal">0.5 m</b><input type="range" id="dist" min="0.2" max="4" step="0.1" value="0.5"></label>
+          <label>Ambient noise <b id="noiseVal">10 %</b><input type="range" id="noise" min="0" max="100" step="5" value="10"></label>
+        </div>
+        <div class="snr" id="snr"></div>
+      </div>
+
+      <div class="panel narr" id="narr">
+        <div class="narr-head"><span class="step-no" id="stepNo">READY</span><span class="narr-out" id="narrOut"></span></div>
+        <h3 id="narrTitle">Press ▶ Run to start the simulation</h3>
+        <p id="narrWhat">Choose a scenario in the bottom bar, then press <b>Run</b>. Use <b>Step-by-step</b> mode to move one step at a time while you explain it. Every step tells you <i>what</i> happens, <i>which layer</i> does it and <i>which component</i> is used.</p>
+        <div class="comp-used" id="narrComp"></div>
+        <div class="narr-data" id="narrData"></div>
+      </div>
+
+      <div class="panel attacker" id="attacker">
+        <h3>🕵 Attacker with a microphone</h3>
+        <div id="attCap" class="att-cap">Idle – ultrasound is a broadcast medium: anything sent through the air can be recorded by anyone nearby.</div>
+      </div>
+
+      <div class="air" id="air">
+        <div class="air-ico l">🔊</div>
+        <div class="waves"><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="air-ico r">🎙</div>
+        <div class="air-label"><b>AIR</b> · 40 kHz ultrasound · <span id="tof"></span></div>
+      </div>
+    </div>
+
+    <div id="devLock"></div>
+    <div class="chip hidden" id="chip"></div>
+  </section>
+
+  <!-- ============ PHYSICAL DESIGN EXPLORER ============ -->
+  <section class="panel explorer" id="explorer">
+    <h2>🔬 Physical design explorer – click a device, then click its hardware again and again to go deeper</h2>
+    <div class="ex-devs">
+      <div class="ex-dev" id="ex-tok"></div>
+      <div class="ex-dev" id="ex-lock"></div>
+    </div>
+    <div class="ex-detail" id="exDetail"></div>
+  </section>
+
+  <!-- ============ SCOPE + PACKET ============ -->
+  <section class="grid2">
+    <div class="panel wide">
+      <h2><span class="dot l2"></span><span class="dot l1"></span> Oscilloscope – what the signal looks like (Layer 2 → Layer 1 → air → Layer 1 → Layer 2)</h2>
+      <div class="scope-info" id="scopeInfo">No transmission yet.</div>
+      <canvas id="scope"></canvas>
+      <div class="scope-note">Window follows the signal. The coloured strip on top shows which <b>packet field</b> (Layer 3) each bit belongs to. Drawing shows 5 carrier cycles per bit for visibility – in reality one bit = 160 cycles of 40 kHz (250 bit/s).</div>
+    </div>
+    <div class="panel">
+      <h2><span class="dot l3"></span> Packet inspector (Layer 3)</h2>
+      <div id="pktTx" class="pkt-sec"><div class="muted">Sender's frame will appear here.</div></div>
+      <div id="pktRx" class="pkt-sec"></div>
+    </div>
+  </section>
+
+  <!-- ============ HARDWARE + CRYPTO ============ -->
+  <section class="grid2">
+    <div class="panel wide">
+      <h2><span class="dot l1"></span> Layer 1 hardware – circuit architecture</h2>
+      <div class="hw-row"><div class="hw-title">TRANSMITTER circuit <span id="hwTxOwner" class="hw-owner">—</span></div><div class="hw-chain" id="hwTx"></div><div class="hw-cap" id="hwTxCap">Signal: –</div></div>
+      <div class="hw-row"><div class="hw-title">RECEIVER circuit <span id="hwRxOwner" class="hw-owner">—</span></div><div class="hw-chain" id="hwRx"></div><div class="hw-cap" id="hwRxCap">Signal: –</div></div>
+    </div>
+    <div class="panel">
+      <h2><span class="dot l4"></span> Layer 4 – HMAC-SHA256 workbench</h2>
+      <table class="crypto">
+        <tr><td>Lock's stored key <b>K<sub>lock</sub></b></td><td id="cpKeyLock" class="mono">–</td></tr>
+        <tr><td>Token's key <b>K<sub>token</sub></b></td><td id="cpKeyTok" class="mono">–</td></tr>
+        <tr><td>Device ID</td><td id="cpId" class="mono">–</td></tr>
+        <tr><td>Challenge (random nonce)</td><td id="cpNonce" class="mono">–</td></tr>
+        <tr><td>HMAC input</td><td id="cpInput" class="mono">Challenge ‖ DeviceID</td></tr>
+        <tr><td>Token's response</td><td id="cpTok" class="mono">–</td></tr>
+        <tr><td>Lock expects</td><td id="cpLock" class="mono">–</td></tr>
+        <tr><td>Compare</td><td id="cpCmp" class="mono">–</td></tr>
+        <tr><td>Replay check</td><td id="cpFresh" class="mono">–</td></tr>
+      </table>
+      <div class="muted small">Response = HMAC-SHA256(K, Challenge ‖ DeviceID). K never travels through the air – only the challenge and the 32-byte response do.</div>
+    </div>
+  </section>
+
+  <!-- ============ STATE MACHINE + LOG ============ -->
+  <section class="grid2">
+    <div class="panel wide">
+      <h2><span class="dot l5"></span> Layer 5 – Lock controller state machine (8 states)</h2>
+      <svg id="fsm" viewBox="0 -12 740 262"></svg>
+    </div>
+    <div class="panel">
+      <h2>📜 Event log</h2>
+      <div id="log" class="log"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="bar" id="bar">
+  <div class="bar-row">
+    <select id="scenario"></select>
+    <button id="btnRun" class="primary">▶ Run</button>
+    <button id="btnMode">Mode: Auto-play</button>
+    <button id="btnNext" disabled>Next step ⏭</button>
+    <button id="btnReset">↺ Reset</button>
+    <label class="spd">Speed <input type="range" id="speed" min="0.5" max="4" step="0.5" value="1"><b id="speedVal">1×</b></label>
+    <span class="bar-step" id="barStep">Ready</span>
+  </div>
+</footer>
+
+<script src="protocol.js"></script>
+<script src="app.js"></script>
+<script src="explorer.js"></script>
+</body>
+</html>
