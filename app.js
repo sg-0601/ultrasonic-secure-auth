@@ -70,29 +70,39 @@ function buildDevice(side) {
   el.className = 'device';
   el.id = side === 'tok' ? 'devTok' : 'devLock';
   const layers = [5, 4, 3, 2, 1].map(l => `
-    <div class="layer L${l}" id="${side}-L${l}">
-      <div class="lay-top"><span class="lnum">L${l}</span><b>${LAYERS[l].name}</b></div>
+    <div class="layer L${l}" id="${side}-L${l}" data-layer="${l}" title="Click to inspect Layer ${l} in the 5-Layer Deep Dive">
+      <div class="lay-top"><span class="lnum">L${l}</span><b>${LAYERS[l].name}</b><span class="lay-info" title="Inspect Layer ${l}">ℹ</span></div>
       <div class="lay-role">${LAYERS[l].role}</div>
       <div class="lay-comp">${COMP[side][l].map(c => `<span class="tag">${c}</span>`).join('')}</div>
       <div class="lay-doing" id="${side}-L${l}-doing">—</div>
     </div>`).join('');
   const extra = side === 'tok'
-    ? `<div class="tokbtn" id="tokBtn">🔘 Activation button</div>`
-    : `<div class="door" id="door"><div class="door-ico" id="doorIco">🔒</div><div><div class="door-t" id="doorTxt">DOOR LOCKED</div><div class="door-s" id="solTxt">Bolt extended · MOSFET OFF</div><div class="holdbar"><i id="holdBar"></i></div></div></div>`;
+    ? `<div class="tokbtn" id="tokBtn">${typeof GFX !== 'undefined' ? GFX.tokBtnSvg(false) : '🔘'} <span>Activation button</span></div>`
+    : `<div class="door" id="door"><div class="door-ico" id="doorIco">${typeof GFX !== 'undefined' ? GFX.doorSvg('locked') : '🔒'}</div><div><div class="door-t" id="doorTxt">DOOR LOCKED</div><div class="door-s" id="solTxt">Bolt extended · MOSFET OFF</div><div class="holdbar"><i id="holdBar"></i></div></div></div>`;
   el.innerHTML = `
     <div class="dev-head"><span class="dev-icon" id="${side}-icon">${side === 'tok' ? '🔑' : '🚪'}</span>
       <div><h2 id="${side}-title">${side === 'tok' ? 'ACCESS TOKEN' : 'LOCK CONTROLLER'}</h2><div class="dev-sub" id="${side}-sub"></div></div>
-      <button class="inside-btn" data-side="${side}" title="See the physical hardware inside">🔍 Inside</button><span class="badge" id="${side}-badge">IDLE</span></div>
+      <button type="button" class="inside-btn" data-side="${side}" title="See the physical hardware inside">🔍 Inside</button><span class="badge" id="${side}-badge">IDLE</span></div>
     ${layers}${extra}`;
 }
 buildDevice('tok'); buildDevice('lock');
 $('#lock-sub').textContent = 'ID ' + h32(LOCK_ID) + ' · stores key K';
-$('#legend').innerHTML = [5, 4, 3, 2, 1].map(l => `<span class="lg" style="border-color:var(--l${l});color:var(--l${l})">L${l} ${LAYERS[l].name}</span>`).join('');
+$('#legend').innerHTML = [5, 4, 3, 2, 1].map(l =>
+  `<button type="button" class="lg" data-layer="${l}" style="border-color:var(--l${l});color:var(--l${l})">L${l} ${LAYERS[l].name}</button>`
+).join('');
 
 function buildHw(kind) {
-  $('#hw' + (kind === 'tx' ? 'Tx' : 'Rx')).innerHTML = HW[kind].map((b, i) => `<div class="hw-b" id="hw-${kind}-${i}"><b>${b.n}</b><span>${b.s}</span></div>`).join('');
+  $('#hw' + (kind === 'tx' ? 'Tx' : 'Rx')).innerHTML = HW[kind].map((b, i) => `<div class="hw-b" id="hw-${kind}-${i}"><b>${b.n}</b><span>${b.s}</span>${typeof GFX !== 'undefined' ? GFX.hwSparkline(kind, i) : ''}</div>`).join('');
 }
 buildHw('tx'); buildHw('rx');
+
+/* click any L1-L5 card or legend pill to jump to 5-Layer Deep Dive */
+document.addEventListener('click', e => {
+  const lg = e.target.closest('#legend .lg');
+  if (lg && typeof LAYERS_UI !== 'undefined') { LAYERS_UI.select(+lg.dataset.layer, true); return; }
+  const card = e.target.closest('.layer[data-layer]');
+  if (card && typeof LAYERS_UI !== 'undefined') { LAYERS_UI.select(+card.dataset.layer, true); }
+});
 
 /* state machine drawing */
 const NODES = {
@@ -113,33 +123,63 @@ const EDGES = {
 };
 (function drawFsm() {
   const svg = $('#fsm');
-  let s = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3a4a7c"/></marker>
-  <marker id="arrOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fbbf24"/></marker></defs>`;
+  let s = `<defs><filter id="fsmGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3a4a7c"/></marker>
+  <marker id="arrOn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#fbbf24"/></marker></defs>
+  <g stroke="rgba(148,163,184,0.06)" stroke-width="1">${Array.from({length: 12}, (_, i) => `<line x1="${i*65}" y1="-12" x2="${i*65}" y2="250"/>`).join('')}${Array.from({length: 6}, (_, i) => `<line x1="0" y1="${i*48-10}" x2="740" y2="${i*48-10}"/>`).join('')}</g>`;
   for (const k in EDGES) { const e = EDGES[k]; s += `<path class="edge" id="e-${k.replace('>', '-')}" d="${e[0]}"/><text class="elabel" id="el-${k.replace('>', '-')}" x="${e[2]}" y="${e[3]}" text-anchor="${e[4] || 'start'}">${e[1]}</text>`; }
   for (const k in NODES) { const [x, y] = NODES[k]; const cls = k === 'GRANTED' ? 'good' : (k === 'DENIED' || k === 'ERROR' ? 'bad' : ''); s += `<g class="node ${cls}" id="n-${k}"><rect x="${x - 65}" y="${y - 17}" width="130" height="34"/><text x="${x}" y="${y}">${LSTATES[k]}</text></g>`; }
   svg.innerHTML = s;
 })();
 
 /* ---------------------------------------------------------------- engine */
-const E = { gen: 0, mode: 'auto', speed: 1, waiting: null, running: false, stepNo: 0, simT: 0, actor: 'token', airDir: null };
+const E = { gen: 0, mode: 'auto', speed: 1, waiting: null, running: false, paused: false, pauseResolvers: [], stepNo: 0, simT: 0, actor: 'token', airDir: null };
 class Abort extends Error { }
-const rt = ms => { const g = E.gen; return new Promise(r => setTimeout(r, ms)).then(() => { if (g !== E.gen) throw new Abort(); }); };
+function waitIfPaused(g) {
+  if (g !== E.gen) return Promise.reject(new Abort());
+  if (!E.paused) return Promise.resolve();
+  return new Promise(res => E.pauseResolvers.push(res)).then(() => { if (g !== E.gen) throw new Abort(); });
+}
+function togglePause(force) {
+  if (!E.running && force === undefined) return;
+  E.paused = force === undefined ? !E.paused : force;
+  const btn = $('#btnPause');
+  btn.textContent = E.paused ? '▶ Resume' : '⏸ Pause';
+  btn.classList.toggle('paused', E.paused);
+  if (E.paused) setSysStatus('PAUSED', 'warn');
+  else {
+    setSysStatus(LSTATES[lock.state] || lock.state, lock.state === 'GRANTED' || lock.state === 'UNLOCKING' ? 'ok' : (lock.state === 'DENIED' || lock.state === 'ERROR' ? 'bad' : ''));
+    const list = E.pauseResolvers.splice(0);
+    list.forEach(r => r());
+  }
+}
+const rt = ms => {
+  const g = E.gen;
+  return new Promise(r => setTimeout(r, ms))
+    .then(() => { if (g !== E.gen) throw new Abort(); })
+    .then(() => waitIfPaused(g));
+};
 const sleep = ms => rt(ms / E.speed);
 function anim(ms, fn) {
   const g = E.gen;
   return new Promise((res, rej) => {
-    const d = ms / E.speed, t0 = performance.now();
+    const d = ms / E.speed;
+    let last = performance.now(), elapsed = 0;
     (function f(now) {
       if (g !== E.gen) { rej(new Abort()); return; }
-      const t = Math.min(1, (now - t0) / d); fn(t);
+      const dt = now - last; last = now;
+      if (!E.paused) elapsed += dt;
+      const t = Math.min(1, elapsed / d);
+      fn(t);
       if (t < 1) requestAnimationFrame(f); else res();
-    })(t0);
+    })(last);
   });
 }
 function setNext(on) { $('#btnNext').disabled = !on; $('#btnNext').classList.toggle('pulse', on); }
 
 async function step(info, animFn) {
   const g = E.gen;
+  await waitIfPaused(g);
   E.stepNo++;
   showNarr(info);
   if (animFn) await animFn();
@@ -147,6 +187,7 @@ async function step(info, animFn) {
   if (E.mode === 'step') { setNext(true); await new Promise(r => E.waiting = r); setNext(false); E.waiting = null; }
   else await sleep(700 + (info.what ? info.what.replace(/<[^>]+>/g, '').length * 7 : 0));
   if (g !== E.gen) throw new Abort();
+  await waitIfPaused(g);
 }
 function showNarr(info) {
   $('#stepNo').textContent = 'STEP ' + E.stepNo;
@@ -159,19 +200,55 @@ function showNarr(info) {
   highlight(info.hl || []);
   (info.doing || []).forEach(d => setDoing(d[0], d[1], d[2]));
 }
-function outcome(ok, text) { $('#narr').classList.add(ok ? 'good' : 'badc'); const o = $('#narrOut'); o.textContent = text; o.style.color = ok ? 'var(--ok)' : 'var(--bad)'; }
+function outcome(ok, text) {
+  $('#narr').classList.add(ok ? 'good' : 'badc');
+  const o = $('#narrOut'); o.textContent = text; o.style.color = ok ? 'var(--ok)' : 'var(--bad)';
+  setSysStatus(text, ok ? 'ok' : 'bad');
+}
+function setSysStatus(text, tone = '') {
+  const el = $('#sysStatus');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'sys-status' + (tone ? ' ' + tone : '');
+}
 function highlight(list) {
   document.querySelectorAll('.layer.active').forEach(x => x.classList.remove('active'));
   list.forEach(([s, l]) => $('#' + s + '-L' + l).classList.add('active'));
+  if (typeof LAYERS_UI !== 'undefined' && typeof LAYERS_UI.syncLive === 'function') {
+    LAYERS_UI.syncLive(list.map(x => x[1]));
+  }
 }
 function setDoing(side, layer, text) { $('#' + side + '-L' + layer + '-doing').innerHTML = text; }
 function badge(side, text) { $('#' + side + '-badge').textContent = text; }
 
-/* simulated clock + log */
+/* handshake stepper */
+function resetHs() {
+  document.querySelectorAll('#hsBar .hs-step').forEach(el => el.classList.remove('active', 'ok', 'fail'));
+}
+function setHs(stage, status) {
+  const el = document.querySelector(`#hsBar .hs-step[data-hs="${stage}"]`);
+  if (!el) return;
+  el.classList.remove('active', 'ok', 'fail');
+  if (status) el.classList.add(status);
+}
+
+/* simulated clock + log with filters */
+let logFilter = 'all';
+function applyLogFilter() {
+  document.querySelectorAll('#log > div').forEach(d => {
+    const kind = d.dataset.kind || 'info';
+    const show = logFilter === 'all' || (logFilter === 'crypto' && kind === 'crypto') || (logFilter === 'errors' && (kind === 'bad' || kind === 'warn'));
+    d.style.display = show ? '' : 'none';
+  });
+}
 function log(who, msg, cls = '') {
   const d = document.createElement('div');
+  const isCrypto = /L4|HMAC|ATTACKER|nonce|replay|MITM/i.test(who + ' ' + msg);
+  d.dataset.kind = (cls === 'bad') ? 'bad' : (cls === 'warn' ? 'warn' : (isCrypto ? 'crypto' : 'info'));
   d.innerHTML = `<span class="t">[t=${E.simT.toFixed(2)}s]</span> <b class="s">${who}</b> <span class="${cls}">${msg}</span>`;
-  $('#log').appendChild(d); $('#log').scrollTop = 1e9;
+  $('#log').appendChild(d);
+  applyLogFilter();
+  $('#log').scrollTop = 1e9;
 }
 
 /* chip (the "packet" that travels through the layers) */
@@ -191,8 +268,8 @@ async function chipTo(target, label, kind, sub) {
 }
 function hideChip() { $('#chip').classList.add('hidden'); }
 
-/* ---------------------------------------------------------------- scope */
-const scope = { canvas: $('#scope'), total: 0, bits: [], ch: null, fields: [], prog: [0, 0, 0, 0, 0], follow: 0 };
+/* ---------------------------------------------------------------- scope (with scrub, zoom, jump) */
+const scope = { canvas: $('#scope'), total: 0, bits: [], ch: null, fields: [], prog: [0, 0, 0, 0, 0], follow: 0, win: 44, manual: false, scrub: 0 };
 const ROWLAB = [
   'L2  TX bit stream (ESP32 GPIO out)',
   'L1  Transducer drive – 40 kHz OOK burst',
@@ -201,6 +278,20 @@ const ROWLAB = [
   'L1→L2  Comparator output → ESP32 RX pin   (red = bit error)'
 ];
 function hashN(i) { let x = (i * 374761393 + 668265263) | 0; x = (x ^ (x >>> 13)) * 1274126177 | 0; return ((x ^ (x >>> 16)) >>> 0) / 4294967295; }
+function syncScopeControls() {
+  const s = $('#scopeScrub');
+  if (!s) return;
+  if (!scope.total) { s.disabled = true; s.value = 0; return; }
+  s.disabled = false;
+  const maxStart = Math.max(0, scope.total - scope.win);
+  s.max = maxStart;
+  if (scope.manual) s.value = Math.min(maxStart, scope.scrub);
+  else {
+    const cur = scope.prog[scope.follow];
+    s.value = Math.max(0, Math.min(maxStart, Math.round(cur - scope.win * 0.7)));
+  }
+  $('#scopeAuto').classList.toggle('active', !scope.manual);
+}
 function drawScope() {
   const c = scope.canvas, dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
   if (!w) return;
@@ -208,15 +299,16 @@ function drawScope() {
   const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
   g.font = '11px Segoe UI, Arial'; g.textBaseline = 'middle';
   if (!scope.total) { g.fillStyle = '#6b7bb0'; g.textAlign = 'center'; g.fillText('Waiting for a transmission… (run a scenario)', w / 2, h / 2); return; }
-  const WIN = 44, LM = 6, RM = 6, bw = (w - LM - RM) / WIN, stripH = 20, rowH = (h - stripH - 4) / 5;
+  const WIN = Math.min(scope.win, scope.total), LM = 6, RM = 6, bw = (w - LM - RM) / WIN, stripH = 22, rowH = (h - stripH - 4) / 5;
   const cur = scope.prog[scope.follow];
-  const ws = Math.max(0, Math.min(scope.total - WIN, cur - WIN * 0.7));
+  const maxStart = Math.max(0, scope.total - WIN);
+  const ws = scope.manual ? Math.max(0, Math.min(maxStart, scope.scrub)) : Math.max(0, Math.min(maxStart, cur - WIN * 0.7));
   const X = i => LM + (i - ws) * bw;
   // field strip
   scope.fields.forEach((f, k) => {
     const x0 = Math.max(LM, X(f.bitOff)), x1 = Math.min(w - RM, X(f.bitOff + f.bitLen));
     if (x1 <= x0) return;
-    g.fillStyle = FC[k]; g.globalAlpha = .85; g.fillRect(x0, 1, x1 - x0, stripH - 3); g.globalAlpha = 1;
+    g.fillStyle = FC[k]; g.globalAlpha = .88; g.fillRect(x0, 1, x1 - x0, stripH - 3); g.globalAlpha = 1;
     if (x1 - x0 > 38) { g.fillStyle = '#fff'; g.textAlign = 'center'; g.fillText(f.name, (x0 + x1) / 2, stripH / 2 - 1); }
   });
   const ch = scope.ch;
@@ -224,7 +316,7 @@ function drawScope() {
     const top = stripH + 4 + r * rowH, mid = top + rowH / 2 + 5, amp = (rowH - 20) / 2;
     g.fillStyle = r % 2 ? 'rgba(255,255,255,.015)' : 'rgba(255,255,255,.04)'; g.fillRect(0, top, w, rowH);
     g.fillStyle = '#8f9cc4'; g.textAlign = 'left'; g.fillText(ROWLAB[r], LM + 2, top + 8);
-    const xmax = Math.min(w - RM, X(scope.prog[r]));
+    const xmax = scope.manual ? (w - RM) : Math.min(w - RM, X(scope.prog[r]));
     if (xmax <= LM) continue;
     g.save(); g.beginPath(); g.rect(LM, top, xmax - LM, rowH); g.clip();
     const i0 = Math.floor(ws), i1 = Math.min(scope.total, Math.ceil(ws + WIN) + 1);
@@ -241,7 +333,7 @@ function drawScope() {
       for (let i = i0; i < i1; i++) {
         const bad = r === 4 && ch.errors.has(i);
         if (bad) { g.fillStyle = 'rgba(239,68,68,.35)'; g.fillRect(X(i), top + 12, bw, rowH - 12); }
-        g.fillStyle = bad ? '#fecaca' : '#cfd8ff'; if (bw > 13) g.fillText(bits[i], X(i) + bw / 2, (bits[i] ? yH + 9 : yL - 9));
+        g.fillStyle = bad ? '#fecaca' : '#cfd8ff'; if (bw > 12) g.fillText(bits[i], X(i) + bw / 2, (bits[i] ? yH + 9 : yL - 9));
       }
     } else if (r === 1) { // drive carrier
       g.lineWidth = 1.4; g.strokeStyle = '#f472b6'; g.beginPath();
@@ -275,24 +367,92 @@ function drawScope() {
     g.restore();
   }
   // cursor
-  const xc = X(cur);
-  if (cur > 0 && cur < scope.total && xc > LM && xc < w - RM) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(xc, stripH); g.lineTo(xc, h); g.stroke(); }
+  if (!scope.manual) {
+    const xc = X(cur);
+    if (cur > 0 && cur < scope.total && xc > LM && xc < w - RM) { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(xc, stripH); g.lineTo(xc, h); g.stroke(); }
+  }
+  syncScopeControls();
 }
 (function loop() { drawScope(); requestAnimationFrame(loop); })();
 
-/* ---------------------------------------------------------------- packet inspector */
+/* scope control bindings */
+$('#scopeScrub').oninput = e => {
+  if (!scope.total) return;
+  scope.manual = true;
+  scope.scrub = +e.target.value;
+  $('#scopeAuto').classList.remove('active');
+};
+document.querySelectorAll('.sc-zoom').forEach(btn => {
+  btn.onclick = () => {
+    scope.win = +btn.dataset.win;
+    document.querySelectorAll('.sc-zoom').forEach(b => b.classList.toggle('active', b === btn));
+    if (scope.manual) scope.scrub = Math.max(0, Math.min(Math.max(0, scope.total - scope.win), scope.scrub));
+  };
+});
+document.querySelectorAll('.sc-jump').forEach(btn => {
+  btn.onclick = () => {
+    if (!scope.total || !scope.fields.length) return;
+    const f = scope.fields.find(x => x.key === btn.dataset.jump);
+    if (!f) return;
+    scope.manual = true;
+    scope.scrub = Math.max(0, Math.min(Math.max(0, scope.total - scope.win), f.bitOff - 2));
+    $('#scopeAuto').classList.remove('active');
+  };
+});
+$('#scopeAuto').onclick = () => {
+  scope.manual = false;
+  $('#scopeAuto').classList.add('active');
+};
+
+/* ---------------------------------------------------------------- packet inspector (interactive field click) */
+let lastPkt = null, lastTxBits = [];
 function frameBlocks(pkt) {
-  return `<div class="fblocks">${pkt.fields.map((f, i) => `<div class="fb" style="--c:${FC[i]}" title="${f.role}"><div class="fb-n">${f.name}</div><div class="fb-b">${f.bitLen} bits</div><div class="fb-v">${f.val}</div></div>`).join('')}</div>`;
+  return `<div class="fblocks">${pkt.fields.map((f, i) => `<div class="fb" data-fkey="${f.key}" data-idx="${i}" style="--c:${FC[i]}" title="${f.role}"><div class="fb-n">${f.name}</div><div class="fb-b">${f.bitLen} bits</div><div class="fb-v">${f.val}</div></div>`).join('')}</div>`;
 }
 function bitsHTML(bits, fields, errs) {
   let s = '';
-  fields.forEach((f, i) => { s += `<span class="bf" style="--c:${FC[i]}" title="${f.name}">`; for (let k = f.bitOff; k < f.bitOff + f.bitLen; k++) s += (errs && errs.has(k)) ? `<i>${bits[k]}</i>` : bits[k]; s += '</span>'; });
+  fields.forEach((f, i) => {
+    s += `<span class="bf" data-fkey="${f.key}" style="--c:${FC[i]}" title="${f.name}">`;
+    for (let k = f.bitOff; k < f.bitOff + f.bitLen; k++) s += (errs && errs.has(k)) ? `<i>${bits[k]}</i>` : bits[k];
+    s += '</span>';
+  });
   return s;
 }
+document.addEventListener('click', e => {
+  const fb = e.target.closest('.fb[data-fkey]');
+  if (!fb || !lastPkt) return;
+  const key = fb.dataset.fkey;
+  const field = lastPkt.fields.find(f => f.key === key);
+  if (!field) return;
+  document.querySelectorAll('.fb.sel').forEach(x => x.classList.remove('sel'));
+  document.querySelectorAll('.bf.sel').forEach(x => x.classList.remove('sel'));
+  fb.classList.add('sel');
+  document.querySelectorAll(`.bf[data-fkey="${key}"]`).forEach(x => x.classList.add('sel'));
+  const slice = lastTxBits.slice(field.bitOff, field.bitOff + field.bitLen).join('');
+  $('#pktFieldInfo').innerHTML = `
+    <b>${field.name}</b> · bits <code>${field.bitOff}–${field.bitOff + Math.max(0, field.bitLen - 1)}</code> (${field.bitLen} bits) · value <code>${field.val}</code><br>
+    <span class="muted">${field.role}</span>
+    ${slice ? `<div class="pfi-bits">${slice}</div>` : ''}`;
+});
 
 /* ---------------------------------------------------------------- crypto panel */
 function cp(id, html) { $('#' + id).innerHTML = html; }
 function diffHex(a, b) { let o = ''; for (let i = 0; i < a.length; i++) o += (a[i] === b[i]) ? a[i] : `<span class="d">${a[i]}</span>`; return o; }
+function updateDiffStat(aHex, bHex) {
+  const el = $('#cpDiffStat');
+  if (!el) return;
+  let diff = 0;
+  const len = Math.max(aHex.length, bHex.length);
+  for (let i = 0; i < len; i++) if (aHex[i] !== bHex[i]) diff++;
+  const pct = len ? Math.round((diff / len) * 100) : 0;
+  if (diff === 0) {
+    el.className = 'diff-stat ok';
+    el.textContent = `Avalanche check: 0 / ${len} hex chars differ (100% exact match)`;
+  } else {
+    el.className = 'diff-stat bad';
+    el.textContent = `Avalanche check: ${diff} / ${len} hex chars differ (${pct}% hex mismatch — HMAC rejects)`;
+  }
+}
 
 /* ---------------------------------------------------------------- lock state, door, hardware */
 const lock = { state: 'LOCKED', sess: null };
@@ -305,12 +465,16 @@ function setLockState(s) {
   if (EDGES[key]) { $('#e-' + id).classList.add('flash'); $('#el-' + id).classList.add('flash'); }
   badge('lock', LSTATES[s]);
   setDoing('lock', 5, 'STATE: ' + prev + ' → ' + s);
+  setSysStatus(LSTATES[s], s === 'GRANTED' || s === 'UNLOCKING' ? 'ok' : (s === 'DENIED' || s === 'ERROR' ? 'bad' : (s === 'WAITING' || s === 'AUTH' ? 'warn' : '')));
   log('LOCK·L5', 'state ' + LSTATES[prev] + ' → <b>' + LSTATES[s] + '</b>', s === 'GRANTED' ? 'ok' : (s === 'DENIED' || s === 'ERROR' ? 'bad' : ''));
 }
 function setDoor(mode) {
   const d = $('#door');
-  const map = { locked: ['🔒', 'DOOR LOCKED', 'Bolt extended · MOSFET OFF', false], opening: ['🔓', 'UNLOCKING…', 'GPIO → MOSFET ON → solenoid pulls bolt', true], open: ['🔓', 'DOOR UNLOCKED', 'Bolt retracted · solenoid energised', true], closing: ['🔒', 'LOCKING…', 'MOSFET OFF → spring pushes bolt out', false] };
-  const m = map[mode]; $('#doorIco').textContent = m[0]; $('#doorTxt').textContent = m[1]; $('#solTxt').textContent = m[2]; d.classList.toggle('open', m[3]);
+  const map = { locked: ['DOOR LOCKED', 'Bolt extended · MOSFET OFF', false], opening: ['UNLOCKING…', 'GPIO → MOSFET ON → solenoid pulls bolt', true], open: ['DOOR UNLOCKED', 'Bolt retracted · solenoid energised', true], closing: ['LOCKING…', 'MOSFET OFF → spring pushes bolt out', false] };
+  const m = map[mode];
+  $('#doorIco').innerHTML = typeof GFX !== 'undefined' ? GFX.doorSvg(mode) : (m[2] ? '🔓' : '🔒');
+  $('#doorTxt').textContent = m[0]; $('#solTxt').textContent = m[1]; d.classList.toggle('open', m[2]);
+  if (typeof GFX !== 'undefined') GFX.setAirState({ doorOpen: m[2] });
 }
 const HWMAP = { tx: ['esp32', 'pwm', 'mosfetdrv', 'txd', null], rx: ['rxd', 'bpf', 'amp', 'env', 'cmp', 'esp32'] };
 function exLive(side, ids) { if (typeof EX !== 'undefined') EX.live(side, ids); }
@@ -325,33 +489,52 @@ function setActor(actor) {
   E.actor = actor;
   const evil = actor !== 'token';
   $('#devTok').classList.toggle('evil', evil);
-  const T = { token: ['🔑', 'ACCESS TOKEN', 'ID ' + h32(TOKEN_ID) + ' · holds secret key K'], clone: ['🧬', 'CLONED TOKEN', 'ID copied · but WRONG secret key'], attacker: ['🕵', 'ATTACKER REPLAY DEVICE', 'ID copied · no key · replays old packets'] }[actor];
+  const T = {
+    token: ['🔑', 'ACCESS TOKEN', 'ID ' + h32(TOKEN_ID) + ' · holds secret key K'],
+    clone: ['🧬', 'CLONED TOKEN', 'ID copied · WRONG secret key'],
+    attacker: ['🕵', 'ATTACKER REPLAY DEVICE', 'ID copied · no key · replays old packets'],
+    mitm: ['🎭', 'ATTACKER MITM FORGERY', 'Valid CRC-16 recomputed · forged payload']
+  }[actor];
   $('#tok-icon').textContent = T[0]; $('#tok-title').textContent = T[1]; $('#tok-sub').textContent = T[2];
+  if (typeof GFX !== 'undefined') GFX.setAirState({ actor });
 }
-function setAir(dir) { const a = $('#air'); a.classList.remove('emit-l2r', 'emit-r2l'); if (dir) a.classList.add(dir === 'tok' ? 'emit-l2r' : 'emit-r2l'); }
+function setAir(dir, extra) {
+  const a = $('#air');
+  a.classList.remove('emit-l2r', 'emit-r2l');
+  if (dir) a.classList.add(dir === 'tok' ? 'emit-l2r' : 'emit-r2l');
+  if (typeof GFX !== 'undefined') GFX.setAirState(Object.assign({ dir: dir || null }, extra || {}));
+}
 function updateEnvInfo() {
   const A = 1 / (1 + 0.35 * env.distance ** 2), sigma = env.noise / 100 * 0.5, ratio = (A / 2) / Math.max(sigma, 1e-6);
   const q = ratio > 4 ? ['good', 'excellent – no bit errors expected'] : ratio > 2.5 ? ['ok', 'marginal – occasional bit errors (CRC will catch them)'] : ['bad', 'poor – many bit errors, packets will be dropped'];
   $('#snr').innerHTML = `Signal level <b>${A.toFixed(2)}</b> · noise σ <b>${sigma.toFixed(2)}</b> · link quality: <b style="color:${q[0] === 'good' ? 'var(--ok)' : q[0] === 'ok' ? 'var(--l4)' : 'var(--bad)'}">${q[1]}</b>`;
   $('#tof').textContent = `time of flight ${(env.distance / 343 * 1000).toFixed(2)} ms @ ${env.distance.toFixed(1)} m`;
+  if (typeof GFX !== 'undefined') {
+    GFX.setAirState({ distance: env.distance, noise: env.noise });
+    GFX.renderSnrGauge($('#snrGauge'), env.distance, env.noise);
+  }
+  document.querySelectorAll('#envPresets .ep-btn').forEach(b => {
+    b.classList.toggle('active', Math.abs(+b.dataset.d - env.distance) < 0.05 && +b.dataset.n === env.noise);
+  });
 }
 
 /* ---------------------------------------------------------------- one full transmission (sender L3 → … → air → … → receiver L3) */
 async function transmit(o) {
   const S = o.from, R = S === 'tok' ? 'lock' : 'tok';
-  const SN = S === 'lock' ? 'Lock' : (E.actor === 'token' ? 'Token' : (E.actor === 'clone' ? 'Cloned token' : 'Attacker device')), RN = R === 'lock' ? 'Lock' : 'Token';
+  const SN = S === 'lock' ? 'Lock' : (E.actor === 'token' ? 'Token' : (E.actor === 'clone' ? 'Cloned token' : (E.actor === 'mitm' ? 'MitM attacker' : 'Attacker device'))), RN = R === 'lock' ? 'Lock' : 'Token';
   const SL = S === 'lock' ? 'LOCK' : 'TOKEN', RL = R === 'lock' ? 'LOCK' : 'TOKEN';
   const name = MSGNAME[o.type];
   const pkt = UC.buildPacket(o.type, o.devId, o.payload);
   const bits = UC.bytesToBits(pkt.bytes), N = bits.length;
+  lastPkt = pkt; lastTxBits = bits;
   const po = pkt.fields.find(f => f.key === 'payload').bitOff;
   const flips = o.corrupt ? [po + 37, po + 41, po + 42, po + 90] : [];
   const ch = UC.channel(bits, { distance: env.distance, noise: env.noise, flips });
   const dec = UC.decodeBits(ch.rxBits);
   const airT = N * BIT_MS / 1000;
-  scope.total = N; scope.bits = bits; scope.ch = ch; scope.fields = pkt.fields; scope.prog = [0, 0, 0, 0, 0]; scope.follow = 0;
+  scope.total = N; scope.bits = bits; scope.ch = ch; scope.fields = pkt.fields; scope.prog = [0, 0, 0, 0, 0]; scope.follow = 0; scope.manual = false; scope.scrub = 0;
   $('#scopeInfo').innerHTML = `<b>${name}</b> from ${SN} → ${RN} · ${N} bits ÷ ${BITRATE} bit/s = <b>${airT.toFixed(2)} s</b> on air · signal level ${ch.A.toFixed(2)}, noise σ ${ch.sigma.toFixed(2)}, threshold ${ch.thr.toFixed(2)} · ${ch.errors.size} bit error(s)`;
-  $('#pktTx').innerHTML = `<div class="muted">Building ${name} frame…</div>`; $('#pktRx').innerHTML = '';
+  $('#pktTx').innerHTML = `<div class="muted">Building ${name} frame…</div>`; $('#pktRx').innerHTML = ''; $('#pktFieldInfo').innerHTML = '';
   E.hwSide = { tx: S, rx: R }; exClear();
   setHw('tx', -1); setHw('rx', -1);
   $('#hwTxOwner').textContent = '— in ' + SN; $('#hwRxOwner').textContent = '— in ' + RN;
@@ -367,7 +550,7 @@ async function transmit(o) {
   }, async () => {
     if (o.origin === 5) await chipTo(S + '-L4', 'Session layer', 4, 'no crypto needed');
     await chipTo(S + '-L3', name + ' frame', 3, N + ' bits');
-    $('#pktTx').innerHTML = `<div class="pkt-title">① ${SN} → TX frame (${N} bits)</div>${frameBlocks(pkt)}<div class="bitstr">${bitsHTML(bits, pkt.fields)}</div>`;
+    $('#pktTx').innerHTML = `<div class="pkt-title">① ${SN} → TX frame (${N} bits · click a field to inspect)</div>${frameBlocks(pkt)}<div class="bitstr">${bitsHTML(bits, pkt.fields)}</div>`;
     log(SL + '·L3', `framed ${name} (${N} bits, CRC 0x${pkt.crc.toString(16).toUpperCase().padStart(4, '0')})`);
   });
 
@@ -405,9 +588,9 @@ async function transmit(o) {
   }, async () => {
     highlight([]);
     await chipTo('air', 'Ultrasound', 'air', '40 kHz');
-    setAir(S); scope.follow = 2;
+    setAir(S, { corrupt: !!o.corrupt, sniffing: !!o.sniff, msgName: name }); scope.follow = 2;
     await anim(2600, t => scope.prog[2] = t * N);
-    setAir(null);
+    setAir(null, { corrupt: false, sniffing: false, msgName: '' });
     log('AIR', `${name} on air for ${airT.toFixed(2)} s · level ${ch.A.toFixed(2)} · noise σ ${ch.sigma.toFixed(2)}`);
     if (o.sniff) { $('#attCap').classList.add('hot'); $('#attCap').innerHTML = `Recorded the ${name} (${MSGNAME[o.type]} payload = <b>${hex(o.payload)}</b>). Without key K it cannot create a new valid one – but it can play this one back later.`; log('ATTACKER', 'recorded ' + name + ' packet from the air', 'warn'); }
   });
@@ -485,38 +668,51 @@ async function lockTimeout(why) {
 async function session(o) {
   const actor = o.actor || 'token';
   setActor(actor);
+  resetHs();
   const tag = o.tag ? `<span style="color:var(--l4)">[${o.tag}]</span> ` : '';
   const keyTok = actor === 'clone' ? KEY_BAD : KEY_OK;
   badge('tok', 'IDLE');
   cp('cpKeyLock', short(KEY_OK, 6) + ' <span class="muted">(secret – shown as fingerprint)</span>');
-  cp('cpKeyTok', actor === 'attacker' ? '<span class="r">none – attacker does not know K</span>' : (actor === 'clone' ? '<span class="r">' + short(KEY_BAD, 6) + ' ≠ K<sub>lock</sub></span>' : '<span class="g">' + short(KEY_OK, 6) + ' = K<sub>lock</sub></span>'));
+  cp('cpKeyTok', (actor === 'attacker' || actor === 'mitm') ? '<span class="r">none – attacker does not know K</span>' : (actor === 'clone' ? '<span class="r">' + short(KEY_BAD, 6) + ' ≠ K<sub>lock</sub></span>' : '<span class="g">' + short(KEY_OK, 6) + ' = K<sub>lock</sub></span>'));
   cp('cpId', h32(TOKEN_ID)); cp('cpNonce', '–'); cp('cpTok', '–'); cp('cpLock', '–'); cp('cpCmp', '–'); cp('cpFresh', '–');
+  $('#cpDiffStat').className = 'diff-stat'; $('#cpDiffStat').textContent = '';
   $('#attCap').classList.remove('hot');
 
   /* 1 – user activates */
+  setHs('hello', 'active');
   await step({
-    title: tag + (actor === 'attacker' ? 'Attacker starts a fake session' : 'User activates the access token'),
+    title: tag + (actor === 'attacker' || actor === 'mitm' ? 'Attacker starts a fake session' : 'User activates the access token'),
     what: actor === 'attacker'
       ? `The attacker owns a device that can play ultrasound. Device IDs are not secret (they are sent in every packet), so it copies the token's ID <b>${h32(TOKEN_ID)}</b> and presses its button. It also holds the <b>response recorded earlier</b>.`
-      : `The user presses the button on the Access Token. The ESP32 wakes up and the <b>Application layer (L5)</b> decides to ask the lock for access. The request travels <b>down the stack</b>: L5 → L4 → L3 → L2 → L1.`,
+      : (actor === 'mitm'
+        ? `An active MitM attacker spoofs the public Device ID <b>${h32(TOKEN_ID)}</b> and plans to forge a fresh <code>RESPONSE</code> packet with a <b>valid recomputed CRC-16</b>—proving that Layer 3 CRC alone cannot stop malicious tampering.`
+        : `The user presses the button on the Access Token. The ESP32 wakes up and the <b>Application layer (L5)</b> decides to ask the lock for access. The request travels <b>down the stack</b>: L5 → L4 → L3 → L2 → L1.`),
     comp: 'Push-button → ESP32 GPIO wake-up',
     hl: [['tok', 5]], doing: [['tok', 5, 'button pressed → request access']]
   }, async () => {
-    hideChip(); exClear(); exLive('tok', ['btn', 'esp32']); $('#tokBtn').classList.add('on'); badge('tok', 'ACTIVE');
-    log('TOKEN·L5', actor === 'attacker' ? 'attacker device starts a session (spoofing ID ' + h32(TOKEN_ID) + ')' : 'user pressed the button', actor === 'attacker' ? 'warn' : '');
+    hideChip(); exClear(); exLive('tok', ['btn', 'esp32']);
+    $('#tokBtn').classList.add('on');
+    if (typeof GFX !== 'undefined') $('#tokBtn').innerHTML = GFX.tokBtnSvg(true) + ' <span>Activation button</span>';
+    badge('tok', 'ACTIVE');
+    log('TOKEN·L5', actor === 'attacker' || actor === 'mitm' ? 'attacker device starts a session (spoofing ID ' + h32(TOKEN_ID) + ')' : 'user pressed the button', (actor === 'attacker' || actor === 'mitm') ? 'warn' : '');
     await chipTo('tok-L5', 'Request access', 5, 'HELLO');
-    await sleep(300); $('#tokBtn').classList.remove('on');
+    await sleep(300);
+    $('#tokBtn').classList.remove('on');
+    if (typeof GFX !== 'undefined') $('#tokBtn').innerHTML = GFX.tokBtnSvg(false) + ' <span>Activation button</span>';
   });
 
   /* 2 – HELLO */
   const r1 = await transmit({ from: 'tok', type: MSG.HELLO, devId: TOKEN_ID, payload: new Uint8Array(0), origin: 5 });
   if (!r1.ok) {
+    setHs('hello', 'fail');
     badge('tok', 'NO ANSWER');
     await step({ title: 'Lock ignores the damaged HELLO', what: 'The lock never saw a valid frame, so nothing happens – it simply stays <b>LOCKED</b>. The user would press the button again.', comp: 'Layer-3 CRC / sync check', hl: [['lock', 5]], doing: [['lock', 5, 'still LOCKED – nothing valid heard']] }, async () => { hideChip(); outcome(false, 'DOOR STAYS LOCKED'); });
     return { outcome: 'lost' };
   }
+  setHs('hello', 'ok');
 
   /* 3 – lock starts session */
+  setHs('challenge', 'active');
   const nonce = crypto.getRandomValues(new Uint8Array(16));
   lock.sess = { nonce, t0: E.simT, used: false };
   cp('cpNonce', hex(nonce));
@@ -537,12 +733,16 @@ async function session(o) {
   /* 4 – CHALLENGE */
   const r2 = await transmit({ from: 'lock', type: MSG.CHALLENGE, devId: LOCK_ID, payload: nonce, origin: 4 });
   if (!r2.ok) {
+    setHs('challenge', 'fail');
     await step({ title: 'Token could not decode the challenge', what: 'The damaged CHALLENGE was dropped by the token\'s Layer 3, so the token stays silent. The lock does not know that – it just keeps waiting.', comp: 'Layer-3 CRC check', hl: [['tok', 3]], doing: [['tok', 3, 'dropped – no answer']] }, async () => { badge('tok', 'NO ANSWER'); });
     return await lockTimeout('No response arrived.');
   }
+  setHs('challenge', 'ok');
 
   /* 5 – token answers */
+  setHs('response', 'active');
   if (o.silent) {
+    setHs('response', 'fail');
     await step({ title: 'Token gets the challenge… but the user walks away', what: 'In this scenario the user moves out of range (or the token\'s battery dies) right after the challenge. No response is ever transmitted.', comp: '—', hl: [['tok', 4]], doing: [['tok', 4, 'no response sent']] }, async () => { await chipTo('tok-L4', 'Challenge received', 4); badge('tok', 'GONE'); hideChip(); });
     return await lockTimeout('No RESPONSE packet arrived.');
   }
@@ -559,6 +759,19 @@ async function session(o) {
       data: 'replayed response = ' + hex(respPayload),
       hl: [['tok', 4]], doing: [['tok', 4, 'replaying recorded response']]
     }, async () => { badge('tok', 'REPLAYING'); await chipTo('tok-L3', 'Challenge ✔', 3); await chipTo('tok-L4', 'Replay old answer', 4, 'no key K!'); log('ATTACKER', 'replays previously recorded response', 'warn'); });
+  } else if (actor === 'mitm') {
+    respPayload = new Uint8Array(32).map((_, i) => (i * 19 + 0x5A) & 255);
+    cp('cpInput', hex(nonce).slice(0, 12) + '… ‖ ' + hex(idBytes));
+    cp('cpTok', `<span class="r">${hex(respPayload)}</span><br><span class="muted">(forged 32 B payload with VALID recomputed CRC-16)</span>`);
+    $('#attCap').classList.add('hot');
+    $('#attCap').innerHTML = `Active MitM forged a 32-byte payload and computed a <b>valid CRC-16</b> so Layer 3 will ACCEPT the packet.`;
+    await step({
+      title: tag + 'MitM forges payload + computes a valid CRC-16',
+      what: `Anyone can run the public CRC-16 algorithm! The attacker creates a fake 32-byte response and appends the <b>correct CRC-16 checksum</b>. Watch what happens: <b>Layer 3 will pass</b> (no accidental bit errors), so it is up to <b>Layer 4's HMAC-SHA256</b> to catch the forgery.`,
+      comp: 'Attacker software framing tool (public CRC-16-CCITT)',
+      data: 'forged payload = ' + hex(respPayload),
+      hl: [['tok', 4], ['tok', 3]], doing: [['tok', 3, 'valid CRC over forged payload']]
+    }, async () => { badge('tok', 'FORGING CRC'); await chipTo('tok-L3', 'Challenge ✔', 3); await chipTo('tok-L4', 'Forged payload', 4, 'valid CRC-16!'); log('MITM', 'forged 32 B payload with valid CRC-16 checksum', 'warn'); });
   } else {
     respPayload = UC.hmacSha256(keyTok, input);
     cp('cpInput', hex(nonce).slice(0, 12) + '… ‖ ' + hex(idBytes)); cp('cpTok', hex(respPayload));
@@ -570,12 +783,17 @@ async function session(o) {
       comp: 'HMAC-SHA256 (mbedTLS hardware-accelerated on ESP32) · secret key K stored in flash',
       data: 'HMAC(K, ' + short(nonce, 4) + '… ‖ ' + hex(idBytes) + ') = ' + hex(respPayload).slice(0, 32) + '…',
       hl: [['tok', 4]], doing: [['tok', 4, 'HMAC → ' + short(respPayload, 6)]]
-    }, async () => { badge('tok', 'COMPUTING HMAC'); exClear(); exLive('tok', ['sha', 'flash', 'esp32']); await chipTo('tok-L3', 'Challenge ✔', 3, 'CRC ok'); await chipTo('tok-L4', 'HMAC-SHA256', 4, 'K + challenge + ID'); await sleep(900); log('TOKEN·L4', 'computed HMAC response ' + short(respPayload, 6)); });
+    }, async () => {
+      badge('tok', 'COMPUTING HMAC'); exClear(); exLive('tok', ['sha', 'flash', 'esp32']);
+      if (typeof GFX !== 'undefined') GFX.setHmacStage('compute');
+      await chipTo('tok-L3', 'Challenge ✔', 3, 'CRC ok'); await chipTo('tok-L4', 'HMAC-SHA256', 4, 'K + challenge + ID'); await sleep(900); log('TOKEN·L4', 'computed HMAC response ' + short(respPayload, 6));
+    });
   }
 
   /* 6 – RESPONSE */
   const r3 = await transmit({ from: 'tok', type: MSG.RESPONSE, devId: TOKEN_ID, payload: respPayload, origin: 4, corrupt: o.corrupt, sniff: o.record });
   if (!r3.ok) {
+    setHs('response', 'fail');
     await step({
       title: 'Lock: CRC failure → ERROR state',
       what: `The lock noticed that something arrived but the frame was damaged (${r3.dec.stage.toUpperCase()} check failed). Layer 3 discarded it, and Layer 5 moves <b>WAITING-FOR-TOKEN → ERROR</b>: <b>error-handling rule</b> – never act on corrupted data. The session (and its challenge) is closed and the lock goes back to <b>LOCKED</b>; the door never opened.`,
@@ -584,15 +802,17 @@ async function session(o) {
     }, async () => { hideChip(); exClear(); setLockState('ERROR'); await sleep(900); setLockState('LOCKED'); lock.sess = null; badge('tok', 'NO ACCESS'); outcome(false, 'ERROR – DOOR STAYS LOCKED, RETRY'); log('LOCK·L5', 'session aborted after CRC error – user must retry', 'bad'); });
     return { outcome: 'crc-error' };
   }
+  setHs('response', 'ok');
 
   /* 7 – lock verifies */
+  setHs('verify', 'active');
   const expected = UC.hmacSha256(KEY_OK, UC.concat(lock.sess.nonce, UC.u32bytes(r3.dec.devId)));
   const match = UC.equalBytes(expected, r3.dec.payload);
   const age = E.simT - lock.sess.t0, fresh = !lock.sess.used && age < SESSION_TIMEOUT_S;
   const okAuth = match && fresh;
   await step({
     title: 'Lock verifies the response',
-    what: `The RESPONSE climbs to Layer 4. The lock repeats the calculation with <b>its own stored key</b>: expected = HMAC-SHA256(K<sub>lock</sub>, <i>its own</i> challenge ‖ DeviceID). It also checks that the session is <b>fresh</b> (age ${age.toFixed(1)} s &lt; ${SESSION_TIMEOUT_S} s) and the nonce was <b>not used before</b>. Then it compares expected and received. State: <b>WAITING-FOR-TOKEN → AUTHENTICATING</b>.<br><br>${match ? '<b style="color:var(--ok)">Identical</b> → the sender knows the key.' : '<b style="color:var(--bad)">Different</b> → ' + (actor === 'attacker' ? 'the replayed answer belongs to an OLD challenge, so it cannot match this new one. <u>That is replay-attack prevention.</u>' : 'the sender does not hold the correct secret key.')}`,
+    what: `The RESPONSE climbs to Layer 4. The lock repeats the calculation with <b>its own stored key</b>: expected = HMAC-SHA256(K<sub>lock</sub>, <i>its own</i> challenge ‖ DeviceID). It also checks that the session is <b>fresh</b> (age ${age.toFixed(1)} s &lt; ${SESSION_TIMEOUT_S} s) and the nonce was <b>not used before</b>. Then it compares expected and received. State: <b>WAITING-FOR-TOKEN → AUTHENTICATING</b>.<br><br>${match ? '<b style="color:var(--ok)">Identical</b> → the sender knows the key.' : '<b style="color:var(--bad)">Different</b> → ' + (actor === 'attacker' ? 'the replayed answer belongs to an OLD challenge, so it cannot match this new one. <u>That is replay-attack prevention.</u>' : (actor === 'mitm' ? 'even though <b>Layer 3 CRC passed ✔</b>, Layer 4 catches the forgery immediately because the attacker lacks K!' : 'the sender does not hold the correct secret key.'))}`,
     comp: 'HMAC-SHA256 + constant-time compare + one-time nonce store (ESP32 firmware)',
     hl: [['lock', 4], ['lock', 5]], doing: [['lock', 4, match ? 'HMAC match ✔ fresh ✔' : 'HMAC MISMATCH ✘']]
   }, async () => {
@@ -601,15 +821,20 @@ async function session(o) {
     await chipTo('lock-L4', 'Verify HMAC', 4, 'compare');
     setLockState('AUTH');
     lock.sess.used = true;
-    cp('cpLock', hex(expected));
-    cp('cpTok', diffHex(hex(r3.dec.payload), hex(expected)));
+    const rxHex = hex(r3.dec.payload), exHex = hex(expected);
+    cp('cpLock', exHex);
+    cp('cpTok', diffHex(rxHex, exHex));
     cp('cpCmp', match ? '<span class="g">✔ IDENTICAL → authentication valid</span>' : '<span class="r">✘ DIFFERENT → authentication invalid</span>');
     cp('cpFresh', fresh ? `<span class="g">✔ fresh nonce, age ${age.toFixed(1)} s, now marked USED</span>` : '<span class="r">✘ expired / already used</span>');
+    updateDiffStat(rxHex, exHex);
+    if (typeof GFX !== 'undefined') GFX.setHmacStage(match ? 'ok' : 'bad');
     await sleep(900);
     log('LOCK·L4', match ? 'HMAC match – authentication valid' : 'HMAC mismatch – authentication invalid', match ? 'ok' : 'bad');
   });
+  setHs('verify', okAuth ? 'ok' : 'fail');
 
   if (okAuth) {
+    setHs('actuate', 'active');
     await step({
       title: 'Layer 5 decides: ACCESS-GRANTED → drive the lock',
       what: `Authentication was valid, so the decision layer says <b>yes</b>. State: <b>AUTHENTICATING → ACCESS-GRANTED → UNLOCKING</b>. Layer 5 now <b>activates the lock driver</b>: an ESP32 GPIO switches a MOSFET that energises the solenoid/relay, which pulls the bolt back.`,
@@ -631,9 +856,10 @@ async function session(o) {
       title: 'Lock relocks automatically',
       what: `Hold time over: <b>UNLOCKING → LOCKING → LOCKED</b>. The MOSFET switches off, the spring pushes the bolt out again and the system is ready for the next session.`,
       comp: 'Lock driver (MOSFET OFF) · spring-loaded bolt', hl: [['lock', 5]], doing: [['lock', 5, 'relock → LOCKED']]
-    }, async () => { setLockState('LOCKING'); setDoor('closing'); await sleep(900); setLockState('LOCKED'); exClear(); setDoor('locked'); $('#holdBar').style.width = '0'; badge('tok', 'DONE'); lock.sess = null; outcome(true, 'COMPLETE – DOOR RELOCKED'); log('LOCK·L5', 'door relocked, ready for next session', 'ok'); });
+    }, async () => { setLockState('LOCKING'); setDoor('closing'); await sleep(900); setLockState('LOCKED'); exClear(); setDoor('locked'); $('#holdBar').style.width = '0'; badge('tok', 'DONE'); lock.sess = null; setHs('actuate', 'ok'); outcome(true, 'COMPLETE – DOOR RELOCKED'); log('LOCK·L5', 'door relocked, ready for next session', 'ok'); });
     return { outcome: 'granted', recorded: respPayload };
   } else {
+    setHs('actuate', 'fail');
     await step({
       title: 'Layer 5 decides: ACCESS-DENIED → keep door locked',
       what: `Authentication failed, so the decision layer says <b>no</b>: <b>AUTHENTICATING → ACCESS-DENIED → LOCKED</b>. The request is rejected, the lock driver is never activated, the door stays locked, and this challenge is burned.`,
@@ -651,24 +877,44 @@ async function session(o) {
 /* ---------------------------------------------------------------- scenarios */
 const SCEN = {
   valid: {
+    short: 'Valid token',
+    tag: 'GRANTED',
+    tagCls: 'ok',
+    sub: 'Full handshake → unlock → relock',
     label: '1 · Valid token → access granted (normal operation)',
     desc: 'The full System-Flow from the design notes: token activated → challenge → HMAC response → verification → unlock → relock.',
     run: async () => { await session({ actor: 'token' }); }
   },
   clone: {
+    short: 'Cloned token',
+    tag: 'DENIED',
+    tagCls: 'bad',
+    sub: 'Copied ID, wrong secret key K',
     label: '2 · Cloned token (right ID, wrong secret key) → denied',
     desc: 'An attacker copied the device ID but does not know K. The HMAC it produces is different, so the lock rejects it.',
     run: async () => { await session({ actor: 'clone' }); }
   },
   replay: {
+    short: 'Replay attack',
+    tag: 'DENIED',
+    tagCls: 'bad',
+    sub: 'Re-sends old recorded response',
     label: '3 · Replay attack (attacker re-sends a recorded response) → denied',
     desc: 'Session 1: legitimate user opens the door while an attacker records the response. Session 2: attacker replays it – but the lock uses a NEW random challenge.',
     run: async () => {
       const r = await session({ actor: 'token', record: true, tag: 'Session 1 – legitimate user' });
+      if (!r || !r.recorded) {
+        log('SYSTEM', 'Session 1 did not produce a valid response to record (lower distance/noise and retry)', 'warn');
+        return;
+      }
       await session({ actor: 'attacker', replay: r.recorded, tag: 'Session 2 – replay attack' });
     }
   },
   noise: {
+    short: 'Noise & CRC',
+    tag: 'RETRY',
+    tagCls: 'warn',
+    sub: 'Bit flips caught → clean retry',
     label: '4 · Noise corrupts the response → CRC error → user retries',
     desc: 'Interference flips bits inside the RESPONSE. CRC catches it, the lock enters ERROR and stays locked. The user retries and succeeds.',
     run: async () => {
@@ -677,39 +923,65 @@ const SCEN = {
     }
   },
   timeout: {
+    short: 'Timeout',
+    tag: 'TIMEOUT',
+    tagCls: 'warn',
+    sub: 'User leaves → 5 s expiry',
     label: '5 · Token never answers → session timeout',
     desc: 'The user moves away after the challenge. The lock\'s session timer expires: WAITING-FOR-TOKEN → ERROR → LOCKED.',
     run: async () => { await session({ actor: 'token', silent: true }); }
+  },
+  mitm: {
+    short: 'MitM forgery',
+    tag: 'DENIED',
+    tagCls: 'bad',
+    sub: 'Valid CRC-16, forged HMAC',
+    label: '6 · Active MitM forgery (valid CRC, bad HMAC) → denied',
+    desc: 'Attacker recomputes a valid CRC-16 over a forged payload so Layer 3 accepts it. Layer 4 HMAC-SHA256 proves CRC ≠ security and blocks the forgery.',
+    run: async () => { await session({ actor: 'mitm', tag: 'Active MitM – valid CRC, fake payload' }); }
   }
 };
 
 /* ---------------------------------------------------------------- reset / run / controls */
+function syncScenarioSelection(key) {
+  $('#scenario').value = key;
+  document.querySelectorAll('#scenGrid .sc-card').forEach(c => c.classList.toggle('sel', c.dataset.scen === key));
+  $('#scenDesc').textContent = SCEN[key].desc;
+}
 function resetAll() {
   E.gen++; if (E.waiting) { const w = E.waiting; E.waiting = null; w(); }
+  E.paused = false; E.pauseResolvers.splice(0).forEach(r => r());
   E.running = false; E.stepNo = 0; E.simT = 0;
-  setNext(false); hideChip(); setAir(null); E.hwSide = null; exClear();
+  $('#btnPause').disabled = true; $('#btnPause').textContent = '⏸ Pause'; $('#btnPause').classList.remove('paused');
+  setNext(false); hideChip(); setAir(null, { corrupt: false, sniffing: false, msgName: '' }); E.hwSide = null; exClear(); resetHs();
+  if (typeof GFX !== 'undefined') GFX.setHmacStage('idle');
   lock.state = 'LOCKED'; lock.sess = null;
   document.querySelectorAll('#fsm .on,#fsm .flash').forEach(n => n.classList.remove('on', 'flash'));
   $('#n-LOCKED').classList.add('on'); badge('lock', 'LOCKED'); setDoor('locked'); $('#holdBar').style.width = '0';
   setActor('token'); badge('tok', 'IDLE'); $('#tokBtn').classList.remove('on');
+  if (typeof GFX !== 'undefined') $('#tokBtn').innerHTML = GFX.tokBtnSvg(false) + ' <span>Activation button</span>';
   highlight([]);
   for (const s of ['tok', 'lock']) for (let l = 1; l <= 5; l++) setDoing(s, l, '—');
   setDoing('lock', 5, 'STATE: LOCKED (idle, listening)');
-  scope.total = 0; scope.prog = [0, 0, 0, 0, 0]; $('#scopeInfo').textContent = 'No transmission yet.';
-  $('#pktTx').innerHTML = '<div class="muted">Sender\'s frame will appear here.</div>'; $('#pktRx').innerHTML = '';
+  scope.total = 0; scope.prog = [0, 0, 0, 0, 0]; scope.manual = false; scope.scrub = 0;
+  $('#scopeInfo').textContent = 'No transmission yet.';
+  $('#pktTx').innerHTML = '<div class="muted">Sender\'s frame will appear here. Click any field block to inspect its exact bits.</div>';
+  $('#pktRx').innerHTML = ''; $('#pktFieldInfo').innerHTML = ''; lastPkt = null; lastTxBits = [];
   setHw('tx', -1); setHw('rx', -1); $('#hwTxOwner').textContent = '—'; $('#hwRxOwner').textContent = '—';
   ['cpKeyLock', 'cpKeyTok', 'cpId', 'cpNonce', 'cpTok', 'cpLock', 'cpCmp', 'cpFresh'].forEach(i => cp(i, '–'));
+  $('#cpDiffStat').className = 'diff-stat'; $('#cpDiffStat').textContent = '';
   $('#attCap').classList.remove('hot'); $('#attCap').textContent = 'Idle – ultrasound is a broadcast medium: anything sent through the air can be recorded by anyone nearby.';
   $('#log').innerHTML = '';
   $('#stepNo').textContent = 'READY'; $('#barStep').textContent = 'Ready';
+  setSysStatus('LOCKED · READY', '');
   $('#narrTitle').textContent = 'Press ▶ Run to start the simulation';
-  $('#narrWhat').innerHTML = 'Choose a scenario in the bottom bar, then press <b>Run</b>. Use <b>Step-by-step</b> mode to move one step at a time while you explain it. Every step tells you <i>what</i> happens, <i>which layer</i> does it and <i>which component</i> is used.';
+  $('#narrWhat').innerHTML = 'Choose a scenario above or in the bottom bar, then press <b>Run</b>. Use <b>Step-by-step</b> mode to move one step at a time while presenting. Every step tells you <i>what</i> happens, <i>which layer</i> does it, and <i>which component</i> is used. Click any <b>L1–L5</b> card to inspect that layer in detail below.';
   $('#narrComp').innerHTML = ''; $('#narrData').innerHTML = ''; $('#narrOut').textContent = ''; $('#narr').classList.remove('good', 'badc');
   $('#btnRun').textContent = '▶ Run';
 }
 async function runScenario() {
   resetAll();
-  E.running = true; $('#btnRun').textContent = '▶ Restart';
+  E.running = true; $('#btnRun').textContent = '↺ Restart'; $('#btnPause').disabled = false;
   const my = E.gen;
   log('SYSTEM', 'scenario: ' + SCEN[$('#scenario').value].label);
   try {
@@ -718,19 +990,66 @@ async function runScenario() {
     $('#stepNo').textContent = 'DONE';
     showFinal();
   } catch (e) { if (!(e instanceof Abort)) { console.error(e); $('#narrWhat').innerHTML = '<span style="color:var(--bad)">Simulation error: ' + e.message + '</span>'; } }
-  finally { if (my === E.gen) { E.running = false; setNext(false); } }
+  finally {
+    if (my === E.gen) {
+      E.running = false; E.paused = false;
+      $('#btnPause').disabled = true; $('#btnPause').textContent = '⏸ Pause'; $('#btnPause').classList.remove('paused');
+      setNext(false);
+    }
+  }
 }
 function showFinal() {
-  const m = $('#narrOut').textContent;
   highlight([]); hideChip();
   $('#narrWhat').innerHTML += '<br><br><b>Simulation finished.</b> Change the scenario, distance or noise and run again – or press Restart.';
 }
 
+/* populate scenario dropdown & visual cards */
+let idx = 1;
+for (const k in SCEN) {
+  const s = SCEN[k];
+  const o = document.createElement('option');
+  o.value = k; o.textContent = s.label;
+  $('#scenario').appendChild(o);
+  const card = document.createElement('button');
+  card.type = 'button'; card.className = 'sc-card'; card.dataset.scen = k;
+  card.innerHTML = `<div class="sc-top"><span class="sc-num">#${idx++}</span><span class="sc-tag ${s.tagCls}">${s.tag}</span></div><b>${s.short}</b><small>${s.sub}</small>`;
+  card.onclick = () => { syncScenarioSelection(k); resetAll(); };
+  $('#scenGrid').appendChild(card);
+}
+
+/* env preset buttons */
+document.querySelectorAll('#envPresets .ep-btn').forEach(btn => {
+  btn.onclick = () => {
+    env.distance = +btn.dataset.d;
+    env.noise = +btn.dataset.n;
+    $('#dist').value = env.distance; $('#distVal').textContent = env.distance.toFixed(1) + ' m';
+    $('#noise').value = env.noise; $('#noiseVal').textContent = env.noise + ' %';
+    updateEnvInfo();
+  };
+});
+
+/* log filters & copy */
+document.querySelectorAll('#logFilters .lf-btn').forEach(btn => {
+  btn.onclick = () => {
+    logFilter = btn.dataset.filter;
+    document.querySelectorAll('#logFilters .lf-btn').forEach(b => b.classList.toggle('active', b === btn));
+    applyLogFilter();
+  };
+});
+$('#btnCopyLog').onclick = async () => {
+  const txt = Array.from(document.querySelectorAll('#log > div')).filter(d => d.style.display !== 'none').map(d => d.textContent).join('\n');
+  try {
+    await navigator.clipboard.writeText(txt || '(empty log)');
+    const b = $('#btnCopyLog'); b.textContent = 'Copied ✔'; setTimeout(() => b.textContent = 'Copy', 1200);
+  } catch {
+    const b = $('#btnCopyLog'); b.textContent = 'Unavailable'; setTimeout(() => b.textContent = 'Copy', 1200);
+  }
+};
+
 /* controls */
-for (const k in SCEN) { const o = document.createElement('option'); o.value = k; o.textContent = SCEN[k].label; $('#scenario').appendChild(o); }
-const setDesc = () => $('#scenDesc').textContent = SCEN[$('#scenario').value].desc;
-$('#scenario').onchange = () => { setDesc(); resetAll(); };
+$('#scenario').onchange = () => { syncScenarioSelection($('#scenario').value); resetAll(); };
 $('#btnRun').onclick = runScenario;
+$('#btnPause').onclick = () => togglePause();
 $('#btnReset').onclick = resetAll;
 $('#btnNext').onclick = () => { if (E.waiting) { const w = E.waiting; E.waiting = null; w(); } };
 $('#btnMode').onclick = () => {
@@ -741,5 +1060,19 @@ $('#btnMode').onclick = () => {
 $('#speed').oninput = e => { E.speed = +e.target.value; $('#speedVal').textContent = E.speed + '×'; };
 $('#dist').oninput = e => { env.distance = +e.target.value; $('#distVal').textContent = env.distance.toFixed(1) + ' m'; updateEnvInfo(); };
 $('#noise').oninput = e => { env.noise = +e.target.value; $('#noiseVal').textContent = env.noise + ' %'; updateEnvInfo(); };
-document.addEventListener('keydown', e => { if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); $('#btnNext').click(); } });
-setDesc(); updateEnvInfo(); resetAll();
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space' || e.code === 'ArrowRight') {
+    if (!$('#btnNext').disabled) { e.preventDefault(); $('#btnNext').click(); }
+  } else if (e.code === 'KeyP') {
+    if (E.running) { e.preventDefault(); togglePause(); }
+  }
+});
+
+if (typeof GFX !== 'undefined') {
+  GFX.initAirCanvas();
+  GFX.renderHmacPipeline($('#hmacPipe'));
+}
+syncScenarioSelection('valid');
+updateEnvInfo();
+resetAll();

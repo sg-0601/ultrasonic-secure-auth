@@ -3,39 +3,86 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ultrasonic Secure Authentication & Access Control – Layer Simulation</title>
+<title>Ultrasonic Secure Authentication &amp; Access Control – 5-Layer Simulation</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <header class="top">
-  <div class="title">
-    <h1>Ultrasonic Secure Authentication &amp; Access Control System</h1>
-    <p>40 kHz ultrasonic link · OOK modulation · custom 5-layer protocol · HMAC-SHA256 challenge–response · interactive layer-by-layer simulation</p>
+  <div class="top-row">
+    <div class="title">
+      <div class="eyebrow">
+        <span class="live-dot"></span>
+        <span>SECURITY ARCHITECTURE WORKBENCH</span>
+        <span class="sys-status" id="sysStatus">LOCKED · READY</span>
+      </div>
+      <h1>Ultrasonic Secure Authentication &amp; Access Control System</h1>
+      <p>40 kHz ultrasonic link · OOK modulation (250 bit/s) · custom 5-layer protocol · HMAC-SHA256 challenge–response · interactive layer-by-layer simulation</p>
+    </div>
+    <div class="legend" id="legend" title="Click any layer pill to inspect it in the 5-Layer Deep Dive"></div>
   </div>
-  <div class="legend" id="legend"></div>
+  <nav class="subnav" aria-label="Section navigation">
+    <a href="#stage">⚡ Live Stage</a>
+    <a href="#layersDeepDive">📚 5-Layer Deep Dive</a>
+    <a href="#scopePacket">〰 Scope &amp; Packet</a>
+    <a href="#hwCrypto">🔐 Hardware &amp; Crypto</a>
+    <a href="#fsmLog">🧭 FSM &amp; Log</a>
+    <a href="#explorer">🔬 Physical Explorer</a>
+  </nav>
 </header>
 
 <main>
+  <!-- ============ SCENARIO COMMAND STRIP ============ -->
+  <section class="panel scen-strip" aria-label="Scenarios and environment presets">
+    <div class="scen-head">
+      <div>
+        <h2>🎯 Choose an Attack or Operation Scenario</h2>
+        <p class="muted small0">Select a scenario card below (or from the bottom bar), tweak distance/noise presets, and press <b>Run</b>.</p>
+      </div>
+      <div class="env-presets" id="envPresets">
+        <span class="ep-label">Environment:</span>
+        <button type="button" data-d="0.5" data-n="10" class="ep-btn active">Desk 0.5 m</button>
+        <button type="button" data-d="1.2" data-n="20" class="ep-btn">Room 1.2 m</button>
+        <button type="button" data-d="2.0" data-n="45" class="ep-btn">Noisy 2.0 m</button>
+        <button type="button" data-d="3.5" data-n="75" class="ep-btn">Extreme 3.5 m</button>
+      </div>
+    </div>
+    <div class="scen-grid" id="scenGrid"></div>
+  </section>
+
   <!-- ============ STAGE: token | center | lock ============ -->
   <section class="stage" id="stage">
     <div id="devTok"></div>
 
     <div class="center">
       <div class="panel env">
-        <h3>⚙ Scenario &amp; environment</h3>
+        <h3>⚙ Scenario &amp; acoustic channel</h3>
         <div class="scen-desc" id="scenDesc"></div>
-        <div class="sliders">
-          <label>Distance <b id="distVal">0.5 m</b><input type="range" id="dist" min="0.2" max="4" step="0.1" value="0.5"></label>
-          <label>Ambient noise <b id="noiseVal">10 %</b><input type="range" id="noise" min="0" max="100" step="5" value="10"></label>
+        <div class="env-layout">
+          <div class="env-left">
+            <div class="sliders">
+              <label>Distance <b id="distVal">0.5 m</b><input type="range" id="dist" min="0.2" max="4" step="0.1" value="0.5"></label>
+              <label>Ambient noise <b id="noiseVal">10 %</b><input type="range" id="noise" min="0" max="100" step="5" value="10"></label>
+            </div>
+            <div class="snr" id="snr"></div>
+          </div>
+          <div class="snr-gauge" id="snrGauge"></div>
         </div>
-        <div class="snr" id="snr"></div>
+      </div>
+
+      <!-- Handshake progress stepper -->
+      <div class="hs-bar" id="hsBar" aria-label="Handshake progress">
+        <div class="hs-step" data-hs="hello"><span>1</span>HELLO</div>
+        <div class="hs-step" data-hs="challenge"><span>2</span>CHALLENGE</div>
+        <div class="hs-step" data-hs="response"><span>3</span>RESPONSE</div>
+        <div class="hs-step" data-hs="verify"><span>4</span>VERIFY</div>
+        <div class="hs-step" data-hs="actuate"><span>5</span>ACTUATE</div>
       </div>
 
       <div class="panel narr" id="narr">
         <div class="narr-head"><span class="step-no" id="stepNo">READY</span><span class="narr-out" id="narrOut"></span></div>
         <h3 id="narrTitle">Press ▶ Run to start the simulation</h3>
-        <p id="narrWhat">Choose a scenario in the bottom bar, then press <b>Run</b>. Use <b>Step-by-step</b> mode to move one step at a time while you explain it. Every step tells you <i>what</i> happens, <i>which layer</i> does it and <i>which component</i> is used.</p>
+        <p id="narrWhat">Choose a scenario above or in the bottom bar, then press <b>Run</b>. Use <b>Step-by-step</b> mode to move one step at a time while presenting. Every step tells you <i>what</i> happens, <i>which layer</i> does it, and <i>which component</i> is used. Click any <b>L1–L5</b> card to inspect that layer in detail below.</p>
         <div class="comp-used" id="narrComp"></div>
         <div class="narr-data" id="narrData"></div>
       </div>
@@ -46,10 +93,8 @@
       </div>
 
       <div class="air" id="air">
-        <div class="air-ico l">🔊</div>
-        <div class="waves"><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="air-ico r">🎙</div>
-        <div class="air-label"><b>AIR</b> · 40 kHz ultrasound · <span id="tof"></span></div>
+        <canvas id="airCanvas" aria-label="Live 40 kHz ultrasonic propagation physics view"></canvas>
+        <div class="air-label"><b>AIR</b> · 40 kHz ultrasound · λ = 8.6 mm · <span id="tof"></span></div>
       </div>
     </div>
 
@@ -57,33 +102,44 @@
     <div class="chip hidden" id="chip"></div>
   </section>
 
-  <!-- ============ PHYSICAL DESIGN EXPLORER ============ -->
-  <section class="panel explorer" id="explorer">
-    <h2>🔬 Physical design explorer – click a device, then click its hardware again and again to go deeper</h2>
-    <div class="ex-devs">
-      <div class="ex-dev" id="ex-tok"></div>
-      <div class="ex-dev" id="ex-lock"></div>
-    </div>
-    <div class="ex-detail" id="exDetail"></div>
-  </section>
+  <!-- ============ 5-LAYER PROTOCOL DEEP DIVE ============ -->
+  <section class="panel deep-dive" id="layersDeepDive"></section>
 
   <!-- ============ SCOPE + PACKET ============ -->
-  <section class="grid2">
+  <section class="grid2" id="scopePacket">
     <div class="panel wide">
       <h2><span class="dot l2"></span><span class="dot l1"></span> Oscilloscope – what the signal looks like (Layer 2 → Layer 1 → air → Layer 1 → Layer 2)</h2>
       <div class="scope-info" id="scopeInfo">No transmission yet.</div>
+      <div class="scope-ctrl" id="scopeCtrl">
+        <label class="sc-scrub">Scrub bits <input type="range" id="scopeScrub" min="0" max="100" value="0" disabled></label>
+        <div class="sc-btns">
+          <span class="sc-lbl">Zoom:</span>
+          <button type="button" class="sc-zoom" data-win="24">24b</button>
+          <button type="button" class="sc-zoom active" data-win="44">44b</button>
+          <button type="button" class="sc-zoom" data-win="88">88b</button>
+        </div>
+        <div class="sc-btns">
+          <span class="sc-lbl">Jump:</span>
+          <button type="button" class="sc-jump" data-jump="pre">Preamble</button>
+          <button type="button" class="sc-jump" data-jump="sync">Sync</button>
+          <button type="button" class="sc-jump" data-jump="payload">Payload</button>
+          <button type="button" class="sc-jump" data-jump="crc">CRC</button>
+        </div>
+        <button type="button" id="scopeAuto" class="sc-auto active">Follow live</button>
+      </div>
       <canvas id="scope"></canvas>
-      <div class="scope-note">Window follows the signal. The coloured strip on top shows which <b>packet field</b> (Layer 3) each bit belongs to. Drawing shows 5 carrier cycles per bit for visibility – in reality one bit = 160 cycles of 40 kHz (250 bit/s).</div>
+      <div class="scope-note">Window follows the live signal automatically (or scrub/jump to inspect any bit). The coloured strip on top shows which <b>packet field</b> (Layer 3) each bit belongs to. Drawing shows 5 carrier cycles per bit for visibility – in reality one bit = 160 cycles of 40 kHz (250 bit/s).</div>
     </div>
     <div class="panel">
       <h2><span class="dot l3"></span> Packet inspector (Layer 3)</h2>
-      <div id="pktTx" class="pkt-sec"><div class="muted">Sender's frame will appear here.</div></div>
+      <div id="pktTx" class="pkt-sec"><div class="muted">Sender's frame will appear here. Click any field block to inspect its exact bits.</div></div>
       <div id="pktRx" class="pkt-sec"></div>
+      <div id="pktFieldInfo" class="pkt-field-info"></div>
     </div>
   </section>
 
   <!-- ============ HARDWARE + CRYPTO ============ -->
-  <section class="grid2">
+  <section class="grid2" id="hwCrypto">
     <div class="panel wide">
       <h2><span class="dot l1"></span> Layer 1 hardware – circuit architecture</h2>
       <div class="hw-row"><div class="hw-title">TRANSMITTER circuit <span id="hwTxOwner" class="hw-owner">—</span></div><div class="hw-chain" id="hwTx"></div><div class="hw-cap" id="hwTxCap">Signal: –</div></div>
@@ -91,6 +147,7 @@
     </div>
     <div class="panel">
       <h2><span class="dot l4"></span> Layer 4 – HMAC-SHA256 workbench</h2>
+      <div class="hmac-svg-wrap" id="hmacPipe"></div>
       <table class="crypto">
         <tr><td>Lock's stored key <b>K<sub>lock</sub></b></td><td id="cpKeyLock" class="mono">–</td></tr>
         <tr><td>Token's key <b>K<sub>token</sub></b></td><td id="cpKeyTok" class="mono">–</td></tr>
@@ -102,37 +159,62 @@
         <tr><td>Compare</td><td id="cpCmp" class="mono">–</td></tr>
         <tr><td>Replay check</td><td id="cpFresh" class="mono">–</td></tr>
       </table>
-      <div class="muted small">Response = HMAC-SHA256(K, Challenge ‖ DeviceID). K never travels through the air – only the challenge and the 32-byte response do.</div>
+      <div class="diff-stat" id="cpDiffStat"></div>
+      <div class="muted small">K never travels through the air – only the 16-byte challenge and 32-byte HMAC tag do.</div>
     </div>
   </section>
 
   <!-- ============ STATE MACHINE + LOG ============ -->
-  <section class="grid2">
+  <section class="grid2" id="fsmLog">
     <div class="panel wide">
       <h2><span class="dot l5"></span> Layer 5 – Lock controller state machine (8 states)</h2>
       <svg id="fsm" viewBox="0 -12 740 262"></svg>
     </div>
     <div class="panel">
-      <h2>📜 Event log</h2>
+      <div class="log-head">
+        <h2>📜 Event log</h2>
+        <div class="log-tools">
+          <div class="log-filters" id="logFilters">
+            <button type="button" class="lf-btn active" data-filter="all">All</button>
+            <button type="button" class="lf-btn" data-filter="crypto">Crypto</button>
+            <button type="button" class="lf-btn" data-filter="errors">Errors</button>
+          </div>
+          <button type="button" id="btnCopyLog" class="lf-copy" title="Copy event log to clipboard">Copy</button>
+        </div>
+      </div>
       <div id="log" class="log"></div>
     </div>
+  </section>
+
+  <!-- ============ PHYSICAL DESIGN EXPLORER ============ -->
+  <section class="panel explorer" id="explorer">
+    <h2>🔬 Physical design explorer – click a device, then click its hardware again and again to go deeper</h2>
+    <div class="ex-devs">
+      <div class="ex-dev" id="ex-tok"></div>
+      <div class="ex-dev" id="ex-lock"></div>
+    </div>
+    <div class="ex-detail" id="exDetail"></div>
   </section>
 </main>
 
 <footer class="bar" id="bar">
   <div class="bar-row">
-    <select id="scenario"></select>
-    <button id="btnRun" class="primary">▶ Run</button>
-    <button id="btnMode">Mode: Auto-play</button>
-    <button id="btnNext" disabled>Next step ⏭</button>
-    <button id="btnReset">↺ Reset</button>
+    <select id="scenario" aria-label="Select scenario"></select>
+    <button type="button" id="btnRun" class="primary">▶ Run</button>
+    <button type="button" id="btnPause" disabled>⏸ Pause</button>
+    <button type="button" id="btnMode">Mode: Auto-play</button>
+    <button type="button" id="btnNext" disabled>Next step ⏭</button>
+    <button type="button" id="btnReset">↺ Reset</button>
     <label class="spd">Speed <input type="range" id="speed" min="0.5" max="4" step="0.5" value="1"><b id="speedVal">1×</b></label>
     <span class="bar-step" id="barStep">Ready</span>
+    <span class="kbd-hint">Space: next · P: pause</span>
   </div>
 </footer>
 
 <script src="protocol.js"></script>
-<script src="app.js"></script>
+<script src="graphics.js"></script>
+<script src="layers.js"></script>
 <script src="explorer.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

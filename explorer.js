@@ -311,9 +311,16 @@ const EX = (function () {
 
   /* ------------------------------------------------------------ API */
   function open(side) { toggle(side, true); $('#explorer').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function focus(side, id) {
+    toggle(side, true);
+    sel = { side, id };
+    if (!depth[side][id]) depth[side][id] = 1;
+    refresh(false);
+    $('#explorer').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   function live(side, ids) {
     document.querySelectorAll(`.ex-tile[data-side="${side}"]`).forEach(t => t.classList.toggle('live', ids.includes(t.dataset.id)));
     $('#ex-' + side).classList.toggle('has-live', ids.length > 0);
   }
-  return { open, live };
+  return { open, live, focus };
 })();
